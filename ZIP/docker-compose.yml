@@ -1,0 +1,68 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: applocalpwd
+      POSTGRES_DB: adfraud
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  api_gateway:
+    build: ./backend/api_gateway
+    env_file: ./backend/.env
+    environment:
+      - SERVICES_CAMPAIGN_URL=http://campaign_service:8001
+      - SERVICES_FRAUD_URL=http://fraud_detection_service:8002
+    depends_on:
+      - campaign_service
+      - fraud_detection_service
+    ports:
+      - "8000:8000"
+
+  campaign_service:
+    build: ./backend/campaign_service
+    env_file: ./backend/.env
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://appuser:applocalpwd@postgres:5432/adfraud
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - postgres
+      - redis
+    ports:
+      - "8001:8001"
+
+  fraud_detection_service:
+    build: ./backend/fraud_detection_service
+    env_file: ./backend/.env
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://appuser:applocalpwd@postgres:5432/adfraud
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - postgres
+      - redis
+    ports:
+      - "8002:8002"
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_BASE=http://localhost:8000
+    depends_on:
+      - api_gateway
+
+volumes:
+  pgdata:
+
+
